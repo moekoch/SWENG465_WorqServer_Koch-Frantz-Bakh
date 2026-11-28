@@ -673,6 +673,7 @@ function initSocket(httpServer) {
                 const player = {
                     id,
                     username: user.username,
+                    avatarKey: avatar?.imageKey ?? DEFAULT_AVATAR_KEY,
                     avatarColor: freshUser?.tank?.fishColor ?? '#ffffff',
                     x: 0.2 + Math.random() * 0.6,
                     y: 0.2 + Math.random() * 0.6,
