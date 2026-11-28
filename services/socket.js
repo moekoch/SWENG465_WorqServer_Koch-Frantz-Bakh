@@ -663,8 +663,10 @@ function initSocket(httpServer) {
                 }
 
                 // look up user's fish on server
-                const avatar = user.avatarId
-                    ? await getDB().collection('avatars').findOne({ _id: user.avatarId })
+                const freshUser = await getDB().collection('users')
+                    .findOne({ _id: user._id }, { projection: { avatarId: 1 } });
+                const avatar = freshUser?.avatarId
+                    ? await getDB().collection('avatars').findOne({ _id: freshUser.avatarId })
                     : null;
 
                 // positions are 0 to 1 so web and mobile line up
