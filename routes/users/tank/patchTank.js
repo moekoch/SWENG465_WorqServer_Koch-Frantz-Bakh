@@ -1,6 +1,7 @@
 const { getDB } = require('../../../services/database');
 const { tankOf, validateTank } = require('../../../services/tank');
 const { route } = require('../../../services/http');
+const { updatePlayerColor } = require('../../../services/socket');
 
 /**
  * @swagger
@@ -30,6 +31,7 @@ const patchTank = route('Failed to save tank.', async (req, res) => {
 
     const merged = { ...tankOf(req.user), ...tank };
     await getDB().collection('users').updateOne({ _id: req.user._id }, { $set: { tank: merged } });
+    if (tank.fishColor !== undefined) updatePlayerColor(String(req.user._id), merged.fishColor);
     res.status(200).json(merged);
 });
 

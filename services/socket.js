@@ -664,7 +664,7 @@ function initSocket(httpServer) {
 
                 // look up user's fish on server
                 const freshUser = await getDB().collection('users')
-                    .findOne({ _id: user._id }, { projection: { avatarId: 1 } });
+                    .findOne({ _id: user._id }, { projection: { avatarId: 1, tank: 1 } });
                 const avatar = freshUser?.avatarId
                     ? await getDB().collection('avatars').findOne({ _id: freshUser.avatarId })
                     : null;
@@ -673,7 +673,7 @@ function initSocket(httpServer) {
                 const player = {
                     id,
                     username: user.username,
-                    avatarKey: avatar?.imageKey ?? DEFAULT_AVATAR_KEY,
+                    avatarColor: freshUser?.tank?.fishColor ?? '#ffffff',
                     x: 0.2 + Math.random() * 0.6,
                     y: 0.2 + Math.random() * 0.6,
                 };
@@ -996,10 +996,24 @@ function updatePlayerAvatar(userId, avatarKey) {
     }
 }
 
+// change user's fish color in session and tell room
+function updatePlayerColor(userId, avatarColor) {
+    if (!io) return;
+    const socketIds = io.sockets.adapter.rooms.get(userRoom(String(userId))) ?? [];
+    for (const socketId of socketIds) {
+        const socket = io.sockets.sockets.get(socketId);
+        const { player, sessionId } = socket?.data ?? {};
+        if (!player || !sessionId) continue;
+        player.avatarColor = avatarColor;
+        io.to(sessionRoom(sessionId)).emit('player:color', { id: player.id, avatarColor });
+    }
+}
+
 module.exports = {
     initSocket,
     disconnectUser,
     updatePlayerAvatar,
+    updatePlayerColor,
     isUserOnline,
     emitToUser,
     notifyModeratorsOfReport,
