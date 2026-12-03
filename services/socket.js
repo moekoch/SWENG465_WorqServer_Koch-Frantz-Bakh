@@ -21,6 +21,11 @@ const {
     fillBotSeats,
     getSelectedPlayers,
 } = require('./spadesLobby');
+const blackjackGame = require('./blackjackGame');
+const {
+    getAvailablePlayers: getAvailableBlackjackPlayers,
+    getSelectedOpponent: getSelectedBlackjackOpponent,
+} = require('./blackjackLobby');
 
 // fish shown if user hasn't picked one
 const DEFAULT_AVATAR_KEY = 'blueTang';
@@ -146,6 +151,10 @@ const spadesQueue = new Map();
 const spadesMatches = new Map();
 const spadesMatchByPlayer = new Map();
 const SPADES_RECONNECT_GRACE_MS = 60_000;
+
+const blackjackQueue = new Map();
+const blackjackMatches = new Map();
+const blackjackMatchByPlayer = new Map();
 
 function emitSpadesState(match) {
     for (const player of match.players) {
@@ -596,6 +605,174 @@ function handleGoFishDisconnect(socket) {
     match.disconnectTimers.set(userId, timer);
 }
 
+function recordBlackjackResults(match) {
+    if (match.resultsRecorded || match.game.status !== 'finished') return;
+    match.resultsRecorded = true;
+    recordMatchResults({
+        game: 'blackjack',
+        players: match.game.players.map((player) => ({
+            id: player.id,
+            outcome: player.outcome,
+        })),
+    }).catch((error) => console.error('Could not record Blackjack result:', error));
+}
+
+function emitBlackjackState(match) {
+    recordBlackjackResults(match);
+    for (const player of match.game.players) {
+        const socketId = match.sockets.get(player.id);
+        if (socketId) {
+            io.to(socketId).emit(
+                'blackjack:state',
+                blackjackGame.blackjackStateFor(match.game, player.id),
+            );
+        }
+    }
+}
+
+function emitBlackjackLobby() {
+    for (const [userId, socketId] of blackjackQueue) {
+        const socket = io.sockets.sockets.get(socketId);
+        if (!socket?.connected) {
+            blackjackQueue.delete(userId);
+            continue;
+        }
+
+        socket.emit(
+            'blackjack:lobby',
+            getAvailableBlackjackPlayers(blackjackQueue, io.sockets.sockets, userId),
+        );
+    }
+}
+
+function removeFromBlackjackQueue(userId, socketId) {
+    if (socketId && blackjackQueue.get(userId) !== socketId) return false;
+    return blackjackQueue.delete(userId);
+}
+
+function cleanupBlackjackMatchIfEmpty(match) {
+    if (match.game.players.every((player) => !blackjackMatchByPlayer.has(player.id))) {
+        blackjackMatches.delete(match.id);
+    }
+}
+
+function releaseBlackjackPlayer(userId, match) {
+    blackjackMatchByPlayer.delete(userId);
+    match.sockets.delete(userId);
+    cleanupBlackjackMatchIfEmpty(match);
+}
+
+function joinBlackjackQueue(socket) {
+    const userId = String(socket.data.user._id);
+    const activeMatchId = blackjackMatchByPlayer.get(userId);
+    const activeMatch = activeMatchId && blackjackMatches.get(activeMatchId);
+
+    if (activeMatch?.game.status === 'playing') {
+        return { ok: false, message: 'Finish your current Blackjack game first.' };
+    }
+    if (activeMatch) {
+        releaseBlackjackPlayer(userId, activeMatch);
+        socket.data.blackjackMatchId = null;
+    }
+
+    if (blackjackQueue.get(userId) === socket.id) {
+        emitBlackjackLobby();
+        return { ok: true };
+    }
+
+    removeFromBlackjackQueue(userId);
+    blackjackQueue.set(userId, socket.id);
+    emitBlackjackLobby();
+    return { ok: true };
+}
+
+function startBlackjackMatch(socket, playerId) {
+    const userId = String(socket.data.user._id);
+    const opponentSocket = getSelectedBlackjackOpponent(
+        blackjackQueue,
+        io.sockets.sockets,
+        socket,
+        playerId,
+    );
+    if (!opponentSocket) return false;
+
+    const opponentId = String(opponentSocket.data.user._id);
+    const game = blackjackGame.createBlackjackGame(
+        {
+            id: userId,
+            username: socket.data.user.username,
+            avatarKey: socket.data.user.goFishAvatarKey ?? DEFAULT_AVATAR_KEY,
+        },
+        {
+            id: opponentId,
+            username: opponentSocket.data.user.username,
+            avatarKey: opponentSocket.data.user.goFishAvatarKey ?? DEFAULT_AVATAR_KEY,
+        },
+    );
+    const match = {
+        id: game.id,
+        game,
+        sockets: new Map([
+            [userId, socket.id],
+            [opponentId, opponentSocket.id],
+        ]),
+        resultsRecorded: false,
+    };
+
+    blackjackQueue.delete(userId);
+    blackjackQueue.delete(opponentId);
+    blackjackMatches.set(match.id, match);
+    blackjackMatchByPlayer.set(userId, match.id);
+    blackjackMatchByPlayer.set(opponentId, match.id);
+    socket.data.blackjackMatchId = match.id;
+    opponentSocket.data.blackjackMatchId = match.id;
+
+    emitBlackjackLobby();
+    emitBlackjackState(match);
+    return true;
+}
+
+function leaveBlackjack(socket) {
+    const userId = String(socket.data.user._id);
+    if (removeFromBlackjackQueue(userId, socket.id)) emitBlackjackLobby();
+
+    const matchId = socket.data.blackjackMatchId || blackjackMatchByPlayer.get(userId);
+    const match = matchId && blackjackMatches.get(matchId);
+    if (!match || match.sockets.get(userId) !== socket.id) {
+        socket.data.blackjackMatchId = null;
+        return;
+    }
+
+    if (match.game.status === 'playing') {
+        try {
+            blackjackGame.forfeitBlackjackGame(match.game, userId);
+            emitBlackjackState(match);
+        } catch (error) {
+            console.error('Could not finish Blackjack game after player left:', error);
+        }
+    }
+
+    releaseBlackjackPlayer(userId, match);
+    socket.data.blackjackMatchId = null;
+}
+
+function handleBlackjackAction(socket, action) {
+    const userId = String(socket.data.user._id);
+    const matchId = socket.data.blackjackMatchId || blackjackMatchByPlayer.get(userId);
+    const match = matchId && blackjackMatches.get(matchId);
+    if (!match) {
+        socket.emit('blackjack:error', { message: 'You are not in a Blackjack game.' });
+        return;
+    }
+
+    try {
+        blackjackGame.applyBlackjackAction(match.game, userId, action);
+        emitBlackjackState(match);
+    } catch (error) {
+        socket.emit('blackjack:error', { message: error.message });
+    }
+}
+
 // take socket out of session and tell everyone in it
 function leaveSession(socket) {
     const { sessionId, player } = socket.data;
@@ -663,10 +840,8 @@ function initSocket(httpServer) {
                 }
 
                 // look up user's fish on server
-                const freshUser = await getDB().collection('users')
-                    .findOne({ _id: user._id }, { projection: { avatarId: 1, tank: 1 } });
-                const avatar = freshUser?.avatarId
-                    ? await getDB().collection('avatars').findOne({ _id: freshUser.avatarId })
+                const avatar = user.avatarId
+                    ? await getDB().collection('avatars').findOne({ _id: user.avatarId })
                     : null;
 
                 // positions are 0 to 1 so web and mobile line up
@@ -674,7 +849,6 @@ function initSocket(httpServer) {
                     id,
                     username: user.username,
                     avatarKey: avatar?.imageKey ?? DEFAULT_AVATAR_KEY,
-                    avatarColor: freshUser?.tank?.fishColor ?? '#ffffff',
                     x: 0.2 + Math.random() * 0.6,
                     y: 0.2 + Math.random() * 0.6,
                 };
@@ -814,6 +988,57 @@ function initSocket(httpServer) {
             emitGoFishState(match);
         });
         socket.on('gofish:leave', () => leaveGoFish(socket));
+
+        socket.on('blackjack:queue:join', async (acknowledge) => {
+            const reply = typeof acknowledge === 'function' ? acknowledge : () => {};
+            try {
+                if (!socket.data.user.goFishAvatarKey) {
+                    const avatar = socket.data.user.avatarId
+                        ? await getDB().collection('avatars').findOne({
+                            _id: socket.data.user.avatarId,
+                        })
+                        : null;
+                    socket.data.user.goFishAvatarKey =
+                        avatar?.imageKey ?? DEFAULT_AVATAR_KEY;
+                }
+
+                if (!socket.connected) return;
+                const result = joinBlackjackQueue(socket);
+                if (!result.ok) {
+                    socket.emit('blackjack:error', { message: result.message });
+                }
+                reply(result);
+            } catch (error) {
+                console.error('Error joining Blackjack matchmaking:', error);
+                reply({
+                    ok: false,
+                    message: 'Could not load your player profile.',
+                });
+            }
+        });
+        socket.on('blackjack:player:select', (payload, acknowledge) => {
+            let started = false;
+            try {
+                started = startBlackjackMatch(socket, payload?.playerId);
+            } catch (error) {
+                console.error('Error starting Blackjack match:', error);
+            }
+
+            if (!started) {
+                socket.emit('blackjack:error', {
+                    message: 'That player is no longer available. Choose someone else.',
+                });
+            }
+            if (typeof acknowledge === 'function') {
+                acknowledge({
+                    ok: started,
+                    message: started ? undefined : 'Could not start the Blackjack game.',
+                });
+            }
+        });
+        socket.on('blackjack:hit', () => handleBlackjackAction(socket, 'hit'));
+        socket.on('blackjack:stand', () => handleBlackjackAction(socket, 'stand'));
+        socket.on('blackjack:leave', () => leaveBlackjack(socket));
 
         socket.on('spades:queue:join', async (acknowledge) => {
             try {
@@ -963,6 +1188,7 @@ function initSocket(httpServer) {
             leaveSession(socket)
             handleGoFishDisconnect(socket);
             handleSpadesDisconnect(socket);
+            leaveBlackjack(socket);
             announcePresence(user);
         });
     });
@@ -997,24 +1223,10 @@ function updatePlayerAvatar(userId, avatarKey) {
     }
 }
 
-// change user's fish color in session and tell room
-function updatePlayerColor(userId, avatarColor) {
-    if (!io) return;
-    const socketIds = io.sockets.adapter.rooms.get(userRoom(String(userId))) ?? [];
-    for (const socketId of socketIds) {
-        const socket = io.sockets.sockets.get(socketId);
-        const { player, sessionId } = socket?.data ?? {};
-        if (!player || !sessionId) continue;
-        player.avatarColor = avatarColor;
-        io.to(sessionRoom(sessionId)).emit('player:color', { id: player.id, avatarColor });
-    }
-}
-
 module.exports = {
     initSocket,
     disconnectUser,
     updatePlayerAvatar,
-    updatePlayerColor,
     isUserOnline,
     emitToUser,
     notifyModeratorsOfReport,
