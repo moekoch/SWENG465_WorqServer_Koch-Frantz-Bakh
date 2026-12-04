@@ -840,8 +840,10 @@ function initSocket(httpServer) {
                 }
 
                 // look up user's fish on server
-                const avatar = user.avatarId
-                    ? await getDB().collection('avatars').findOne({ _id: user.avatarId })
+                const freshUser = await getDB().collection('users')
+                    .findOne({ _id: user._id }, { projection: { avatarId: 1, tank: 1 } });
+                const avatar = freshUser?.avatarId
+                    ? await getDB().collection('avatars').findOne({ _id: freshUser.avatarId })
                     : null;
 
                 // positions are 0 to 1 so web and mobile line up
@@ -849,6 +851,7 @@ function initSocket(httpServer) {
                     id,
                     username: user.username,
                     avatarKey: avatar?.imageKey ?? DEFAULT_AVATAR_KEY,
+                    avatarColor: freshUser?.tank?.fishColor ?? '#ffffff',
                     x: 0.2 + Math.random() * 0.6,
                     y: 0.2 + Math.random() * 0.6,
                 };
