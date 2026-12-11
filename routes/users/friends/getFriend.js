@@ -15,7 +15,7 @@ const { getDB } = require('../../services/database');
  *         description: The database ID of the friend
  *         schema:
  *           type: string
- *           example: 507f1f77bcf86cd799439011
+ *           example: 6b05c704b603b8884c7c3e8e
  *     responses:
  *       200:
  *         description: Friend retrieved successfully

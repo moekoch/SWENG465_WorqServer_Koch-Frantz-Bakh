@@ -19,7 +19,7 @@
  *         _id:
  *           type: string
  *           description: MongoDB generated ID
- *           example: 507f1f77bcf86cd799439011
+ *           example: 6b05c704b603b8884c7c3e8e
  *         name:
  *           type: string
  *           description: Name of the friend

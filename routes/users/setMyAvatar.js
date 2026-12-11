@@ -19,7 +19,7 @@ const { updatePlayerAvatar } = require('../../services/socket');
  *             type: object
  *             required: [avatarId]
  *             properties:
- *               avatarId: { type: string, example: 68e2f123456789abcdef1234 }
+ *               avatarId: { type: string, example: 6adb4ce40c6a50c3daadff0b }
  *     responses:
  *       200:
  *         description: Avatar saved

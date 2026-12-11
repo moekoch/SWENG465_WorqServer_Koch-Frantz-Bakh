@@ -15,7 +15,6 @@ const { getDB } = require('../../services/database');
  *         description: The database ID of the friend
  *         schema:
  *           type: string
- *           example: 507f1f77bcf86cd799439011
  *     responses:
  *       200:
  *         description: Friend deleted successfully

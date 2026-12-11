@@ -17,7 +17,7 @@ const { STARTING_POINTS, readWallet } = require('../../services/shop');
  *         description: The database ID of the avatar
  *         schema:
  *           type: string
- *           example: 68e2f123456789abcdef1234
+ *           example: 6adb4ce40c6a50c3daadff0c
  *     responses:
  *       200:
  *         description: Avatar bought, returns the user's new points and owned avatars

@@ -16,7 +16,7 @@ const { getDB } = require('../../services/database');
  *         description: The database ID of the avatar
  *         schema:
  *           type: string
- *           example: 68e2f123456789abcdef123
+ *           example: 6adb4ce40c6a50c3daadff0b
  *     requestBody:
  *       required: true
  *       content:

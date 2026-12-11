@@ -16,7 +16,6 @@ const { getDB } = require('../../services/database');
  *         description: The database ID of the item
  *         schema:
  *           type: string
- *           example: 6af72e8ef8242af8fcb834f9
  *     responses:
  *       200:
  *         description: Item deleted successfully

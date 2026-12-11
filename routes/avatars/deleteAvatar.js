@@ -16,7 +16,6 @@ const { getDB } = require('../../services/database');
  *         description: The database ID of the avatar
  *         schema:
  *           type: string
- *           example: 68e2f123456789abcdef123
  *     responses:
  *       200:
  *         description: Avatar deleted successfully

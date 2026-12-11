@@ -17,7 +17,7 @@ const { STARTING_POINTS, readWallet } = require('../../services/shop');
  *         description: The database ID of the item
  *         schema:
  *           type: string
- *           example: 68e2f123456789abcdef1234
+ *           example: 6b18c88280a1231012565f95
  *     responses:
  *       200:
  *         description: Item bought, returns the user's new points and owned avatars and items

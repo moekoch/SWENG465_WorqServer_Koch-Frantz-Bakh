@@ -20,7 +20,7 @@
  *           type: string
  *           readOnly: true
  *           description: MongoDB generated ID
- *           example: 68e2f123456789abcdef123
+ *           example: 6adb4ce40c6a50c3daadff0b
  *         name:
  *           type: string
  *           description: Name of the avatar

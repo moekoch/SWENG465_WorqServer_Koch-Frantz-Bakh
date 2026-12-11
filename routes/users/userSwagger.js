@@ -29,7 +29,7 @@
  *           type: string
  *           readOnly: true
  *           description: MongoDB generated ID
- *           example: 6ac8dc29395d18c513fe544b
+ *           example: 6ac8dee9248b0f0b51c786c9
  *         username:
  *           type: string
  *           description: Unique name, 3 to 20 letters, numbers, - or _. Offensive or reserved names are refused.
