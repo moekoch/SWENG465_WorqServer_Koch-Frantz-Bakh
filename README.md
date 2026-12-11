@@ -59,29 +59,54 @@ Swagger provides the available endpoints, request parameters, request bodies, an
 
 ## Postman Testing
 
-Use **Postman** to test the API endpoints.
+`WorqServer.postman_collection.json` in the repository root tests every REST endpoint in one run. It creates its own test users and data, then deletes them. Complete the setup steps above while `node server.js` is running.
 
-Import the provided Swagger/OpenAPI definition into Postman to create a collection of the available endpoints.
+### Obtain Admin Account
 
-For local testing, use:
+The admin and moderator routes need an admin account. Contact Jamnomics for the admin password, then move to the [Set Up Postman](#set-up-postman) step.
 
-```text
-http://localhost:3000
-```
+#### Optional: create your own admin if Jamnomics is unreachable
 
-For routes containing `{id}`, replace it with the actual resource ID. For example:
+1. Open `http://localhost:3000/api-docs`
+2. Under `POST /api/users`, click **Try it out** and send this with your own password (8 or more characters):
 
-```text
-GET /api/avatars/{id}
-```
+   ```json
+   {
+     "username": "postman_admin_2",
+     "email": "postman_admin_2@example.com",
+     "password": "<password>"
+   }
+   ```
 
-becomes:
+3. In the repository root, run:
 
-```text
-GET http://localhost:3000/api/avatars/123
-```
+   ```bash
+   node scripts/setRole.js postman_admin_2 admin
+   ```
 
-Keep `node server.js` running while testing requests in Postman.
+4. Have the collection to use this account instead of `postman_admin`:
+   - Complete steps 1 and 2 of [Set Up Postman](#set-up-postman) to import the collection and create the `Worq local` environment
+   - In Postman's left sidebar, open **Environments** and click **Worq local**
+   - In an empty row under `adminPassword`, enter `adminUsername` in the **Variable** column and `postman_admin_2` in the **Value** column
+   - Check that the `adminPassword` value is the password you chose for `postman_admin_2`
+   - Press **Ctrl+S**, then continue with step 4 of [Set Up Postman](#set-up-postman) to select the environment
+
+### Set Up Postman
+
+1. Click **Import** and choose `WorqServer.postman_collection.json`
+2. Open **Environments**, create one called `Worq local`, and add a variable named `adminPassword` with the admin account's password
+3. Save with **Ctrl+S**
+4. Select that environment from the dropdown at the top right
+
+Postman does not read `.env`, so the password must be in the Postman environment. Never commit the password or export the environment with it into the repository.
+
+### Run Collection
+
+Open the **WorqServer API** collection, click **Run**, keep every request selected in the listed order, and start the run.
+
+- Run the whole collection. Many requests depend on data created by earlier ones.
+- If you stop a run partway, test data can be left behind. Test usernames start with `pm_a_` and `pm_b_`.
+- The default server address is `http://localhost:3000`. Change the `baseUrl` variable to use another one.
 
 ## Go Fish multiplayer
 
